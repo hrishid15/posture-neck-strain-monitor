@@ -6,3 +6,5 @@ Release/
 *.hex
 *.map
 .DS_Store
+build/
+build-bringup/
