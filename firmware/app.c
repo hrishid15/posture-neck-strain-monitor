@@ -12,52 +12,37 @@
 #define BUTTON_PORT   GPIOC
 #define BUTTON_PIN    GPIO_PIN_13
 
-// how the boards sit on the body. calibration finds "up" for each chip, so the
-// only other thing we need is one chip axis that we know points forward or back:
-//   collar:  flat against the chest, parts facing out. chip +z (straight out
-//            of the top of the chip) points forward
-//   glasses: flat against the side of the head with the cable leaving toward
-//            the back, over the ear. chip +y (the connector end) points back
-// the glasses rule holds on either temple and with either face against the
-// head, so that board can be worn any way round as long as the cable goes back.
-// +1 / -1 flips the direction. to check: lean your whole upper body forward and
-// both pitch numbers on the debug uart should go positive by the same amount.
-#define COLLAR_Z_FORWARD   1.0f    // +1 = +z points forward, -1 = toward the body
-#define GLASSES_Y_BACK     1.0f    // +1 = +y points to the back of the head, -1 = front
+// how the boards are worn, set to -1 to flip
+#define COLLAR_Z_FORWARD   1.0f    // collar chip +z points forward (flat on the chest)
+#define GLASSES_Y_BACK     1.0f    // glasses chip +y (connector end) points back
 
 // print angles on the debug uart twice a second, 0 to turn off
 #define DEBUG_PRINT   1
 
 // 100 Hz sampling, alpha = tau / (tau + dt) with tau = 2 s
-// accel ignored when its length is more than 5% off from what it was at calibration
 #define DT            0.01f
 #define ALPHA         0.995f
-#define ACCEL_GATE_G  0.05f
+#define ACCEL_GATE_G  0.05f    // accel ignored when its length is over 5% off
 #define RAD_TO_DEG    57.29578f
 #define DEG_TO_RAD    0.01745329f
 
-// trigger = 15 deg target - 3 deg error margin, release 2 deg lower so it doesnt flicker
-// all times in 10 ms ticks: 1000 = 10 s, 180000 = 30 min, 300 = 3 s, 3 = 30 ms, 200 = 2 s
+// trigger = 15 deg target - 3 deg error margin, release lower so it doesnt flicker
 #define TRIGGER_DEG       12.0f
 #define RELEASE_DEG       10.0f
-#define DWELL_TICKS       1000
-#define MUTE_TICKS        180000
-#define CAL_SAMPLES       300
-#define DEBOUNCE_TICKS    3
-#define LONG_PRESS_TICKS  200
 
-// calibration waits 1 s after the button is let go (pressing it shakes the collar),
-// then needs 3 s where neither sensor turns faster than 10 deg/s
-#define CAL_SETTLE_TICKS  100
-#define CAL_GYRO_LIMIT    10.0f
+// times in 10 ms ticks
+#define DWELL_TICKS       1000      // 10 s
+#define MUTE_TICKS        180000    // 30 min
+#define CAL_SAMPLES       300       // 3 s
+#define DEBOUNCE_TICKS    3         // 30 ms
+#define LONG_PRESS_TICKS  200       // 2 s
+#define CAL_SETTLE_TICKS  100       // 1 s wait after the button is let go
+#define CAL_GYRO_LIMIT    10.0f     // deg/s, moving faster restarts calibration
 
-// the two boards never face exactly the same way: the glasses arm angles out
-// from the head (about 20 deg measured on a wearer) and the head turns. so when
-// comparing which way the head and the torso are tilted, directions within
-// this many degrees of each other count as the same direction
+// head and torso tilt directions this close together count as the same
 #define YAW_SLACK_DEG     35.0f
 
-// a board counts as lying flat if its normal is within ~25 deg of straight up
+// forward axis within ~25 deg of vertical = board is lying flat
 #define FLAT_LIMIT        0.42f
 
 // 300 ms buzz, at most every 6 s, max 10 buzzes (3 s) per 60 s = 5% motor duty
@@ -66,28 +51,23 @@
 #define BUDGET_PULSES        10
 #define BUDGET_WINDOW_TICKS  6000
 
-// calibration finished: two short buzzes, 150 ms on, 150 ms off, 150 ms on.
-// the alert is one longer buzz, so the two cant be mixed up
+// calibration done: two 150 ms buzzes, 150 ms apart
 #define DONE_BUZZ_TICKS   15
 #define DONE_GAP_TICKS    15
 #define DONE_TOTAL_TICKS  (2 * DONE_BUZZ_TICKS + DONE_GAP_TICKS + 1)
 
 // set BATT_CHECK to 0 when testing without a battery
-// two 470k resistors halve the voltage, thresholds from power subsystem section
 #define BATT_CHECK      1
-#define BATT_DIVIDER    2.0f
+#define BATT_DIVIDER    2.0f     // two 470k resistors halve the voltage
 #define BATT_WARN       3.75f
 #define BATT_CUTOFF     3.65f
 #define BATT_RESUME     3.85f
 
-// calibration lives in the last 2 KB page of flash. the chip reports its own
-// flash size, so this lands on page 127 (0x0803F800) on our 256 KB RCT6 and
-// page 255 on the 512 KB RET6. the linker script keeps code out of that page.
-// magic is just a marker so we know a real calibration was saved
+// calibration is saved in the last page of flash
 #define FLASH_KB   (*(const uint16_t *)FLASHSIZE_BASE)
 #define CAL_PAGE   (FLASH_KB * 1024U / FLASH_PAGE_SIZE - 1U)
 #define CAL_ADDR   (FLASH_BASE + CAL_PAGE * FLASH_PAGE_SIZE)
-#define CAL_MAGIC  0xCA1B0002
+#define CAL_MAGIC  0xCA1B0002    // marks a saved calibration as valid
 
 typedef enum {
     CALIBRATING,
@@ -102,14 +82,14 @@ typedef struct {
     float x, y, z;
 } Vec3;
 
-// what calibration learns about one sensor, saved to flash
+// calibration for one sensor
 typedef struct {
-    float up[3];      // direction of "up" in the chip's own axes while sitting straight
+    float up[3];      // "up" in the chip's axes while sitting straight
     float accel_len;  // accel length in g while still, about 1.0
     float bias[3];    // gyro reading while still, deg/s
 } SensorCal;
 
-// pad makes it 64 bytes since flash writes 8 bytes at a time
+// saved to flash. pad makes it 64 bytes, flash writes 8 at a time
 typedef struct {
     uint32_t magic;
     SensorCal head;
@@ -119,9 +99,9 @@ typedef struct {
 
 // live state of one sensor
 typedef struct {
-    Vec3 up;          // where up is right now, in the chip's axes
-    Vec3 up0;         // where up was at calibration
-    Vec3 fwd, left;   // the wearer's forward and left directions, in the chip's axes
+    Vec3 up;          // up right now, in the chip's axes
+    Vec3 up0;         // up at calibration
+    Vec3 fwd, left;   // wearer's forward and left, in the chip's axes
     float pitch;      // deg tilted forward since calibration
     float roll;       // deg tilted left since calibration
 } Sensor;
@@ -153,7 +133,7 @@ static uint32_t now = 0;
 static uint32_t dwell = 0;
 static uint32_t mute_ticks = 0;
 static uint32_t motor_ticks = 0;
-static uint32_t done_ticks = 0;   // counts down through the two "calibration done" buzzes
+static uint32_t done_ticks = 0;   // counts down the two "calibration done" buzzes
 static uint32_t last_pulse = 0;
 static uint32_t cal_wait = 0;
 
@@ -221,7 +201,7 @@ static void motor_update(void)
 {
     uint32_t t;
 
-    // the two "calibration done" buzzes. t counts 1, 2, 3... from the start
+    // the two "calibration done" buzzes, t counts up from 1
     if (done_ticks > 0) {
         done_ticks--;
         t = DONE_TOTAL_TICKS - done_ticks;
@@ -321,8 +301,7 @@ static float battery_volts(void)
     return raw * 3.3f / 4095.0f * BATT_DIVIDER;
 }
 
-// the saved baseline. printed after calibrating and again at every start-up, so
-// the two can be compared to show it survived a power cycle
+// printed after calibrating and at start-up, so the two can be compared
 static void print_calibration(const char *what)
 {
     printf("%s: head up %+.3f %+.3f %+.3f  gyro bias %+.2f %+.2f %+.2f\r\n", what,
@@ -333,9 +312,7 @@ static void print_calibration(const char *what)
            cal.torso.bias[0], cal.torso.bias[1], cal.torso.bias[2]);
 }
 
-// work out which way is forward and left for the wearer, in this chip's axes.
-// up comes from calibration. toward_front is the chip axis that the mounting
-// says points roughly forward. left is then the cross product of the two.
+// finds the wearer's forward and left directions in this chip's axes
 static void setup_axes(Sensor *s, const SensorCal *c, Vec3 toward_front)
 {
     Vec3 up0 = { c->up[0], c->up[1], c->up[2] };
@@ -344,13 +321,11 @@ static void setup_axes(Sensor *s, const SensorCal *c, Vec3 toward_front)
 
     s->up0 = up0;
 
-    // drop the part that points up or down, keep the level part
+    // keep only the level part
     level = v_add(toward_front, v_scale(up0, -v_dot(toward_front, up0)));
 
     if (v_len(level) < FLAT_LIMIT) {
-        // that axis is pointing nearly straight up or down (collar board lying
-        // flat on a desk), so it cant tell us where forward is. call chip x
-        // forward so desk testing still gives sensible angles
+        // board is lying flat on a desk, use chip x as forward
         level = v_add(x, v_scale(up0, -v_dot(x, up0)));
         printf("note: a board is not sitting the way it is worn, forward direction is a guess\r\n");
     }
@@ -391,19 +366,16 @@ static void tilt_update(Sensor *s, const ImuData *d, const SensorCal *c)
     float len = v_len(a);
     float upright;
 
-    // gyro step. up is fixed in the room, so when the chip turns one way
-    // up turns the other way in the chip's axes: d(up)/dt = up x gyro
+    // gyro step: d(up)/dt = up x gyro
     s->up = v_add(s->up, v_scale(v_cross(s->up, w), DT));
 
-    // complementary filter (eq 2): pull toward the accel direction, but skip
-    // it while the person is moving and accel isnt just gravity
+    // complementary filter (eq 2), skipped while the person is moving
     if (fabsf(len / c->accel_len - 1.0f) <= ACCEL_GATE_G)
         s->up = v_add(v_scale(s->up, ALPHA), v_scale(a, (1.0f - ALPHA) / len));
 
     s->up = v_scale(s->up, 1.0f / v_len(s->up));
 
-    // tilt since calibration (eq 1). leaning forward tips the forward axis
-    // down, so up moves toward the back of it, hence the minus signs
+    // tilt since calibration (eq 1)
     upright = v_dot(s->up, s->up0);
     s->pitch = atan2f(-v_dot(s->up, s->fwd), upright) * RAD_TO_DEG;
     s->roll = atan2f(-v_dot(s->up, s->left), upright) * RAD_TO_DEG;
@@ -420,7 +392,7 @@ static void start_calibration(void)
 
 static void start_monitoring(void)
 {
-    // no saved calibration yet, do one first
+    // calibrate first if nothing is saved
     if (cal.magic == CAL_MAGIC) {
         need_reset = 1;
         state = MONITORING;
@@ -487,7 +459,7 @@ static void add_calibration_sample(const ImuData *h, const ImuData *t)
     if (sums.count < CAL_SAMPLES)
         return;
 
-    // done. this pose is now "neutral": both sensors read 0 pitch and 0 roll here
+    // done, this pose is now neutral
     finish_sensor_cal(&cal.head, sums.head_accel, sums.head_gyro);
     finish_sensor_cal(&cal.torso, sums.torso_accel, sums.torso_gyro);
     cal.magic = CAL_MAGIC;
@@ -500,7 +472,7 @@ static void add_calibration_sample(const ImuData *h, const ImuData *t)
     need_reset = 0;
     state = MONITORING;
 
-    // tell the wearer it is done without them having to look down at the led
+    // two buzzes so the wearer knows it is done
     done_ticks = DONE_TOTAL_TICKS;
 
     print_calibration("new baseline");
@@ -543,24 +515,20 @@ static void update_alert_state(float s)
     }
 }
 
-// how far the head is tilted relative to the torso (eq 3). each tilt is an
-// arrow: its length is how far that sensor has tipped since calibration and it
-// points the way it tipped. strain is the distance between the two arrows,
-// after swinging one toward the other by up to YAW_SLACK_DEG. so leaning the
-// whole body gives about 0 even if the boards are not square to each other,
-// and tilting only the head or only the torso gives the full angle
+// head tilt relative to torso tilt: the distance between the two (pitch, roll)
+// vectors, with YAW_SLACK_DEG of slack on their directions
 static float strain_angle(float head_pitch, float head_roll, float torso_pitch, float torso_roll)
 {
     float h = sqrtf(head_pitch * head_pitch + head_roll * head_roll);
     float t = sqrtf(torso_pitch * torso_pitch + torso_roll * torso_roll);
     float apart;
 
-    // angle between the two arrows, 0 to 180 deg
+    // angle between the two, 0 to 180 deg
     apart = fabsf(atan2f(head_pitch * torso_roll - head_roll * torso_pitch,
                          head_pitch * torso_pitch + head_roll * torso_roll)) * RAD_TO_DEG;
     apart = apart > YAW_SLACK_DEG ? apart - YAW_SLACK_DEG : 0.0f;
 
-    // third side of the triangle (law of cosines). fmaxf guards a tiny negative from rounding
+    // law of cosines, fmaxf guards against a tiny negative
     return sqrtf(fmaxf(h * h + t * t - 2.0f * h * t * cosf(apart * DEG_TO_RAD), 0.0f));
 }
 
@@ -587,10 +555,10 @@ static void update_posture(void)
     tilt_update(&head, &h, &cal.head);
     tilt_update(&torso, &t, &cal.torso);
 
-    // head relative to torso. no baseline to subtract, both sensors already read 0 at neutral
+    // head relative to torso
     strain = strain_angle(head.pitch, head.roll, torso.pitch, torso.roll);
 
-    // bad sensor data got into the filter, throw it away and start again
+    // bad data got into the filter, start again
     if (!isfinite(strain)) {
         need_reset = 1;
         return;
@@ -651,8 +619,7 @@ static void check_battery(void)
     }
 }
 
-// one line whenever the state changes, with the time, so a trial can be scored
-// from the log: "TIMING -> ALERTING" is the moment the alert fired
+// logs every state change with its time
 static void log_state_change(void)
 {
     if (state != logged_state)
@@ -665,7 +632,7 @@ static void debug_print(void)
     if (state == CALIBRATING || state == LOW_BATT) {
         printf("%s\r\n", state_names[state]);
     } else {
-        // pitch + = forward, roll + = left. loop = longest cycle since the last line
+        // pitch + = forward, roll + = left
         printf("%-10s head %+6.1f %+6.1f  collar %+6.1f %+6.1f  strain %5.1f  loop %.2f ms\r\n",
                state_names[state], head.pitch, head.roll, torso.pitch, torso.roll, strain,
                worst_us / 1000.0f);
@@ -716,14 +683,13 @@ void app_loop(void)
     while (HAL_GetTick() - last < 10)
         __WFI();
 
-    // step by exactly 10 ms so a slow pass (like a debug print) gets made up
-    // on the next one. if we fell way behind (flash erase), just start fresh
+    // step by exactly 10 ms, or start fresh if we fell far behind (flash erase)
     last += 10;
     if (HAL_GetTick() - last > 50)
         last = HAL_GetTick();
     now++;
 
-    // scope pin goes high here and low again when this cycle's work is done
+    // scope pin is high while this cycle's work runs
     work_begin();
 
     // battery at 10 Hz
@@ -743,7 +709,7 @@ void app_loop(void)
     if (us > worst_us)
         worst_us = us;
 
-    // printing is kept outside the timed part, it is only there for debugging
+    // printing is not part of the timed work
     if (DEBUG_PRINT) {
         log_state_change();
         if (now % 50 == 0)

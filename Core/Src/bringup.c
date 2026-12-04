@@ -1,12 +1,5 @@
-// board bring-up test, built with "make bringup"
-// checks every part of the collar pcb one at a time and prints what it sees
-// on the debug uart (J6, 115200 baud). flash this before the real app.
-//
-//   leds:   green and red take turns every half second
-//   button: hold it and the motor runs (2 s max)
-//   motor:  also gives one short buzz whenever the glasses imu starts answering
-//   uart:   'm' buzz the motor, 'l' hold both leds on, 's' scan the i2c bus, 'h' help
-//           'd' / 'w' dump the imu registers as bytes / as 16 bit words
+// board bring-up test (make bringup): checks each part of the collar pcb and prints
+// what it sees on the debug uart. keys: m motor, l leds, s i2c scan, d/w imu dump, h help
 #ifdef BRINGUP
 
 #include <stdio.h>
@@ -101,8 +94,7 @@ static void i2c_dump(uint8_t addr)
     printf("\r\n");
 }
 
-// same dump but for chips with 16 bit registers that send 2 dummy bytes first
-// (bosch bmi323 style)
+// same dump for chips with 16 bit registers and 2 dummy bytes (bmi323)
 static void i2c_dump_words(uint8_t addr)
 {
     uint8_t reg, b[4];
@@ -123,9 +115,7 @@ static void i2c_dump_words(uint8_t addr)
     printf("\r\n");
 }
 
-// bmi323 only: reads the chip's own clock a few times, 20 ms apart. one chip gives
-// steps that are all about the same. two chips sharing the address give a mess,
-// because their answers get mixed together on the wire.
+// bmi323 only: reads the chip's clock a few times. uneven steps = two chips on one address
 static void clock_test(uint8_t addr)
 {
     uint8_t b[6];
@@ -241,8 +231,7 @@ void bringup_run(void)
         went_low |= ~pins;
         went_high |= pins;
 
-        // look for the glasses imu 10 times a second and buzz the moment it shows up,
-        // so you can press on a suspect joint and feel straight away if that fixed it
+        // look for the glasses imu 10 times a second, buzz when it shows up
         if (tick % 10 == 5) {
             head_seen = HAL_I2C_IsDeviceReady(&hi2c1, IMU_HEAD_ADDR << 1, 1, 2) == HAL_OK;
             if (head_seen && !head_was_seen) {

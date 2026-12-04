@@ -3,8 +3,7 @@
 
 #include "stm32l4xx_hal.h"
 
-// collar board pins (see Posture_Collar schematic)
-// motor and leds sit behind p-mosfets with gate pull-ups, so LOW = on
+// collar board pins. motor and leds are behind p-mosfets, so LOW = on
 #define MOTOR_GPIO_PORT   GPIOA
 #define MOTOR_GPIO_PIN    GPIO_PIN_6
 #define GREEN_GPIO_PORT   GPIOA
@@ -14,8 +13,7 @@
 #define BUTTON_GPIO_PORT  GPIOC
 #define BUTTON_GPIO_PIN   GPIO_PIN_13
 
-// loop timing test point: PB3, which comes out on pad 6 of the SWD header J3
-// (middle pad of the row nearest the top edge). high while a 10 ms cycle's work runs
+// loop timing test point: PB3, pad 6 of the SWD header J3
 #define SCOPE_GPIO_PORT   GPIOB
 #define SCOPE_GPIO_PIN    GPIO_PIN_3
 
@@ -26,8 +24,7 @@ extern UART_HandleTypeDef huart2;
 // next byte received on the debug uart (J6), or -1 if there is none
 int debug_getc(void);
 
-// put work_begin and work_end around one cycle's work. the scope pin is high in
-// between, and work_end returns how long that was in microseconds
+// scope pin is high between these two, work_end returns the time in microseconds
 void work_begin(void);
 uint32_t work_end(void);
 

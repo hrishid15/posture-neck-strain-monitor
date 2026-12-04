@@ -2,11 +2,8 @@
 # Flash a .bin onto the collar board through the uart header (J6).
 # usage: tools/flash.sh build/posture.bin [/dev/cu.usbserial-XXXX]
 #
-# The chip has to be in its built in bootloader for this to work. It gets there:
-#   - on its own, if the chip is blank (first ever flash)
-#   - if you hold the button while switching power on
-#   - on its own, if our firmware is running: the first attempt below "knocks"
-#     and the firmware reboots into the bootloader, then the retry flashes it
+# If our firmware is running, the first attempt reboots it into the bootloader
+# and the retry flashes it. Otherwise hold the button while switching power on.
 
 BIN="$1"
 PORT="$2"

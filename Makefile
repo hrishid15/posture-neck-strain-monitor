@@ -1,13 +1,4 @@
-# Build + flash for the posture collar (STM32L452RCT6), no IDE needed.
-#
-#   make                 build the real firmware      -> build/posture.bin
-#   make bringup         build the board test         -> build-bringup/bringup.bin
-#   make flash           build + flash the real firmware over uart
-#   make flash-bringup   build + flash the board test over uart
-#   make monitor         watch the debug uart
-#   make test            run the posture math on this computer (no board needed)
-#   make clean
-#
+# Build and flash for the posture collar (STM32L452RCT6). Commands are in the README.
 # The uart adapter is found automatically. To pick one: make flash PORT=/dev/cu.usbserial-XXXX
 
 TOOLCHAIN ?= $(HOME)/toolchains/arm-gnu-toolchain-14.2.rel1-darwin-arm64-arm-none-eabi/bin/

@@ -3,8 +3,7 @@
 
 #include <stdint.h>
 
-// works with either an ICM-42670-P or a BMI323, found automatically in imu_init
-// i2c addresses set by AD0 pin: GND on torso board, 3.3V on glasses board
+// AD0 sets the address: GND on the collar board, 3.3 V on the glasses board
 #define IMU_TORSO_ADDR 0x68
 #define IMU_HEAD_ADDR  0x69
 

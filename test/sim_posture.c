@@ -1,9 +1,5 @@
-// Laptop simulation of the posture math. Run with: make test
-//
-// It compiles the real firmware/app.c against fake hardware, "wears" the two
-// boards the way they are worn for real (collar flat on the chest, glasses
-// board flat on the side of the head), moves a simulated person around, and
-// checks the firmware sees the right angles and alerts when it should.
+// laptop simulation of the posture math (make test): runs the real app.c
+// against fake hardware and a simulated wearer
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,8 +88,7 @@ static double noise(void)
     return ((seed >> 8) / 8388608.0) - 1.0;   // -1..1
 }
 
-// tilt first, then turn about the body part's own long axis. so a head turn on
-// a leaning body turns about the leaning spine, not about straight up
+// tilt first, then turn about the body part's own long axis
 static Mat body_to_world(double pitch_deg, double roll_deg, double yaw_deg)
 {
     double p = pitch_deg * PI / 180, r = -roll_deg * PI / 180, y = yaw_deg * PI / 180;
@@ -269,8 +264,7 @@ static void run(const char *title, Mat head_mount, Mat torso_mount, float slack)
     check(motor_starts == starts + 2 && !motor_on, "calibration done: two short buzzes, then motor off");
     check(max_strain < 1.0f, "sitting straight reads under 1 deg");
 
-    // quick nod: 20 deg in 0.2 s. only the gyro is fast enough to follow this,
-    // so it fails if the gyro direction is wrong
+    // quick nod, 20 deg in 0.2 s: only the gyro can follow this
     pose(20, 0, 0, 0, 0.2, 0);
     check(near(head.pitch, 20, 1.5f), "fast 20 deg nod tracked right away (gyro direction)");
     pose(20, 0, 0, 0, 0, 5);
@@ -325,8 +319,7 @@ static void run(const char *title, Mat head_mount, Mat torso_mount, float slack)
 
     // head forward on a leaning body
     pose(35, 0, 15, 0, 0.5, 4);
-    // pitch and roll are worked out separately, so on a crooked mount a big
-    // tilt like this reads a little high once they are combined
+    // a crooked mount reads a little high on a big combined tilt
     check(near(strain, 20, 1.5f + slack / 4), "head +35 on torso +15: strain 20");
 
     // slouch: torso back, head forward. the two tilts add up
@@ -367,18 +360,14 @@ static void run(const char *title, Mat head_mount, Mat torso_mount, float slack)
 
 int main(void)
 {
-    // glasses mounts all have chip y (the connector end) pointing back, which is
-    // what the firmware relies on. spin 0 with z to the right and spin 180 with
-    // z to the left are the two ways round that does that.
-    // collar: chip z forward, chip spun any amount in its plane
+    // glasses mounts all have chip y (connector end) pointing back, collar has chip z forward
     run("right temple, parts facing out", make_mount(0, -1, 0, 0), make_mount(1, 0, 0, 0), 0);
     run("left temple, parts facing out (board upside down), collar chip spun 215 deg",
         make_mount(0, 1, 0, 180), make_mount(1, 0, 0, 215), 0);
     run("collar leaning back 25 deg on the chest, glasses arm sloping 12 deg and tilted 7 deg",
         make_mount(0, -1, 0.12, 12), make_mount(cos(25 * PI / 180), 0, sin(25 * PI / 180), -40), 0);
 
-    // boards not square to the body: glasses arm splayed 5 deg, collar clipped
-    // 10 deg off centre. forward lean leaks into sideways and the other way round
+    // boards not square to the body: glasses arm out 5 deg, collar 10 deg off centre
     run("crooked: glasses arm splayed 5 deg and sloping 8 deg, collar 10 deg off centre",
         make_mount(-0.087, 1, 0, 172), make_mount(cos(10 * PI / 180), sin(10 * PI / 180), 0, -40), 4.0f);
 

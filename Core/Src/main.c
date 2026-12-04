@@ -1,5 +1,4 @@
-// board setup for the collar pcb (STM32L452RCT6)
-// this replaces the main.c that cubemx would generate: clocks, pins, i2c, adc, uart
+// board setup for the collar pcb (STM32L452RCT6): clocks, pins, i2c, adc, uart
 #include <stdio.h>
 #include "main.h"
 #include "app.h"
@@ -10,16 +9,8 @@ I2C_HandleTypeDef hi2c1;
 ADC_HandleTypeDef hadc1;
 UART_HandleTypeDef huart2;
 
-// ---------------------------------------------------------------------------
-// getting into the ROM bootloader without a BOOT0 jumper
-//
-// the board ties BOOT0 low and usb is power only, so the only way to reflash
-// over uart is to jump into ST's bootloader in system memory ourselves.
-// three ways in:
-//   1. blank chip: the chip does this on its own
-//   2. hold the button while switching power on
-//   3. stm32flash knocking on the uart (two 0x7F bytes), see USART2_IRQHandler
-// ---------------------------------------------------------------------------
+// BOOT0 is tied low, so we jump into ST's uart bootloader ourselves: when the
+// button is held at power on, or when stm32flash knocks (see USART2_IRQHandler)
 #define SYSTEM_MEMORY  0x1FFF0000UL
 #define BOOT_MAGIC     0xB007104DUL
 
@@ -71,11 +62,7 @@ static void early_boot_check(void)
     jump_to_rom_bootloader();
 }
 
-// ---------------------------------------------------------------------------
-// debug uart (J6 header): printf goes out, single key commands come in
-// both directions go through small buffers and the interrupt, so a printf
-// returns straight away instead of holding up the 10 ms loop while it sends
-// ---------------------------------------------------------------------------
+// debug uart (J6). buffered and interrupt driven, so printf doesnt hold up the loop
 #define RX_BUF_SIZE 32
 #define TX_BUF_SIZE 1024
 static volatile uint8_t rx_buf[RX_BUF_SIZE];
@@ -108,8 +95,7 @@ void USART2_IRQHandler(void)
         return;
     c = (uint8_t)USART2->RDR;
 
-    // stm32flash starts by sending 0x7F. two of them within 3 s means someone
-    // is trying to flash us, so hand over to the bootloader
+    // two 0x7F bytes within 3 s = stm32flash wants the bootloader
     if (c == 0x7F) {
         if (knocked && HAL_GetTick() - last_knock < 3000)
             reboot_to_bootloader();
@@ -147,7 +133,7 @@ int _write(int fd, char *data, int len)
     for (i = 0; i < len; i++) {
         next = (tx_head + 1) % TX_BUF_SIZE;
 
-        // buffer full (a big register dump): wait for the interrupt to make room
+        // buffer full, wait for the interrupt to make room
         while (next == tx_tail) { }
 
         tx_buf[tx_head] = data[i];
@@ -160,9 +146,7 @@ int _write(int fd, char *data, int len)
     return len;
 }
 
-// ---------------------------------------------------------------------------
-// loop timing: scope pin plus the chip's own cycle counter
-// ---------------------------------------------------------------------------
+// loop timing: scope pin plus the cpu cycle counter
 static uint32_t work_start;
 
 static void timing_init(void)
@@ -187,9 +171,7 @@ uint32_t work_end(void)
     return cycles / (SystemCoreClock / 1000000U);
 }
 
-// ---------------------------------------------------------------------------
 // peripheral setup
-// ---------------------------------------------------------------------------
 
 // no crystal on the board, so run everything from the internal 16 MHz HSI
 static void clock_init(void)
@@ -262,8 +244,7 @@ static void uart_init(void)
     setvbuf(stdout, NULL, _IONBF, 0);
 }
 
-// if we got reset in the middle of an i2c read, an imu can be left holding SDA
-// low and the bus looks busy forever. clocking SCL by hand lets it finish.
+// frees an i2c bus left stuck by a reset mid-read, by clocking SCL by hand
 static void i2c_unstick(void)
 {
     GPIO_InitTypeDef gpio = {0};
@@ -331,8 +312,7 @@ static void adc_init(void)
     if (HAL_ADC_Init(&hadc1) != HAL_OK)
         Error_Handler();
 
-    // battery divider on PA0 = ADC1 channel 5. the divider is 470k/470k so use
-    // the longest sample time
+    // battery divider on PA0 = ADC1 channel 5, longest sample time for the 470k divider
     ch.Channel = ADC_CHANNEL_5;
     ch.Rank = ADC_REGULAR_RANK_1;
     ch.SamplingTime = ADC_SAMPLETIME_640CYCLES_5;
@@ -414,9 +394,7 @@ int main(void)
 
     early_boot_check();
 
-    // put everything back to its reset state. this matters when the bootloader
-    // starts us straight after flashing instead of through a real reset: it can
-    // leave its own interrupts and peripherals switched on
+    // reset everything, the bootloader can leave its interrupts and peripherals on
     SysTick->CTRL = 0;
     for (i = 0; i < 8; i++) {
         NVIC->ICER[i] = 0xFFFFFFFF;

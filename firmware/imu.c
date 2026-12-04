@@ -1,11 +1,8 @@
 #include "main.h"
 #include "imu.h"
 
-// two imu chips fit the same pads and use the same i2c addresses:
-//   ICM-42670-P (TDK)   what the schematic calls for
-//   BMI323 (Bosch)      what is actually soldered on the collar board
-// imu_init works out which one is at each address, so either board can have either chip.
-// both are set to +-4 g, +-500 dps, 100 Hz, so the numbers that come out are the same.
+// works with either chip on the same pads: ICM-42670-P (schematic) or BMI323 (fitted).
+// both run at +-4 g, +-500 dps, 100 Hz
 
 #define CHIP_NONE 0
 #define CHIP_ICM  1
@@ -24,8 +21,7 @@
 #define ICM_ACCEL_CONFIG1 0x24
 #define ICM_WHO_AM_I      0x75
 
-// 0x49 = +-500 dps at 100 Hz, 0x49 = +-4 g at 100 Hz, 0x05 = 34 Hz filter (closest to 40 Hz)
-// 0x0F = accel + gyro in low noise mode, 0x67 = expected chip id
+// register values
 #define ICM_GYRO_500DPS_100HZ 0x49
 #define ICM_ACCEL_4G_100HZ    0x49
 #define ICM_FILTER_BW_34HZ    0x05
@@ -38,9 +34,7 @@
 #define BMI_ACC_CONF   0x20
 #define BMI_GYR_CONF   0x21
 
-// conf bits: 14:12 mode (4 = normal, 0 = off), 7 filter (0 = half the data rate = 50 Hz),
-// 6:4 range (accel 1 = +-4 g, gyro 2 = +-500 dps), 3:0 data rate (8 = 100 Hz)
-// 0x4018 = accel normal mode, +-4 g, 100 Hz.  0x4028 = gyro normal mode, +-500 dps, 100 Hz
+// conf register: bits 14:12 mode, 6:4 range, 3:0 data rate
 #define BMI_ACC_4G_100HZ     0x4018
 #define BMI_GYR_500DPS_100HZ 0x4028
 #define BMI_ACC_OFF          0x0018
